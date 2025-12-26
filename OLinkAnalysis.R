@@ -12,19 +12,10 @@ library(stringr)
 library(tidyr)
 library(tibble)
 library(pheatmap)
-
 library(org.Hs.eg.db)
 library(clusterProfiler)
+library(forcats)
 
-# install once
-
-
-if (!requireNamespace("enrichR", quietly = TRUE)) {
-  install.packages("enrichR")
-}
-
-BiocManager::install("clusterProfiler")
-BiocManager::install("org.Hs.eg.db")
 
 #Import Olink Dataset----
 excel_sheets("/Users/jyotirmoyroy/Desktop/Baker Lab Collab/Baker-Lab-OLink-Analysis/organized olink.xlsx")
@@ -776,7 +767,7 @@ pheatmap(
 # Pathway Analysis----
 
 
-# Olink assay -> HGNC gene symbol mapping for your 92 proteins
+# Map the proteins to genes
 assay2gene <- c(
   "CSF-1"          = "CSF1",
   "MCP-4"          = "CCL13",
@@ -872,6 +863,7 @@ assay2gene <- c(
   "IL18"           = "IL18"
 )
 
+# All 92 genes
 all_assays<-rownames(top_D6_RGD)
 background_genes <- unique(na.omit(assay2gene[all_assays]))
 
@@ -893,6 +885,7 @@ ego_D6 <- enrichGO(
   readable      = TRUE
 )
 ego_D6_res <- as.data.frame(ego_D6)
+write.csv(ego_D6_res, file = "/Users/jyotirmoyroy/Desktop/Baker Lab Collab/Baker-Lab-OLink-Analysis/Results/GOPathway_D6_TGFvsNoTGF.csv", row.names = TRUE)
 
 # D11 significant protein assays
 d11_assays <- rownames(sig_D11)
@@ -912,6 +905,7 @@ ego_D11 <- enrichGO(
   readable      = TRUE
 )
 ego_D11_res <- as.data.frame(ego_D11)
+write.csv(ego_D11_res, file = "/Users/jyotirmoyroy/Desktop/Baker Lab Collab/Baker-Lab-OLink-Analysis/Results/GOPathway_D11_TGFvsNoTGF.csv", row.names = TRUE)
 
 
 # D16 significant protein assays-TGFcont vs NOTGF
@@ -932,6 +926,9 @@ ego_D16_TGFcont_vs_NoTGF <- enrichGO(
   readable      = TRUE
 )
 ego_D16_TGFcont_vs_NoTGF_res <- as.data.frame(ego_D16_TGFcont_vs_NoTGF)
+write.csv(ego_D16_TGFcont_vs_NoTGF_res, file = "/Users/jyotirmoyroy/Desktop/Baker Lab Collab/Baker-Lab-OLink-Analysis/Results/GOPathway_D16_TGFcontvsNoTGF.csv", row.names = TRUE)
+
+
 
 # D16 significant protein assays-TGF withdraw vs No TGF
 d16_TGFwithdraw_vs_NoTGF_assays <- rownames(sig_D16_TGFwithdraw_vs_NoTGF)
@@ -951,6 +948,7 @@ ego_D16_TGFwithdraw_vs_NoTGF <- enrichGO(
   readable      = TRUE
 )
 ego_D16_TGFwithdraw_vs_NoTGF_res <- as.data.frame(ego_D16_TGFwithdraw_vs_NoTGF)
+write.csv(ego_D16_TGFwithdraw_vs_NoTGF_res, file = "/Users/jyotirmoyroy/Desktop/Baker Lab Collab/Baker-Lab-OLink-Analysis/Results/GOPathway_D16_TGFwithvsNoTGF.csv", row.names = TRUE)
 
 
 # D21 significant protein assays-TGFcont vs NOTGF
@@ -971,6 +969,7 @@ ego_D21_TGFcont_vs_NoTGF <- enrichGO(
   readable      = TRUE
 )
 ego_D21_TGFcont_vs_NoTGF_res <- as.data.frame(ego_D21_TGFcont_vs_NoTGF)
+write.csv(ego_D21_TGFcont_vs_NoTGF_res, file = "/Users/jyotirmoyroy/Desktop/Baker Lab Collab/Baker-Lab-OLink-Analysis/Results/GOPathway_D21_TGFcontvsNoTGF.csv", row.names = TRUE)
 
 # D21 significant protein assays-TGF withdraw vs No TGF
 D21_TGFwithdraw_vs_NoTGF_assays <- rownames(sig_D21_TGFwithdraw_vs_NoTGF)
@@ -990,17 +989,10 @@ ego_D21_TGFwithdraw_vs_NoTGF <- enrichGO(
   readable      = TRUE
 )
 ego_D21_TGFwithdraw_vs_NoTGF_res <- as.data.frame(ego_D21_TGFwithdraw_vs_NoTGF)
-
-if (!is.null(out_D6$ego) && nrow(out_D6$res) > 0) {
-  dotplot(out_D6$ego, showCategory = 10)
-}
+write.csv(ego_D21_TGFwithdraw_vs_NoTGF_res, file = "/Users/jyotirmoyroy/Desktop/Baker Lab Collab/Baker-Lab-OLink-Analysis/Results/GOPathway_D21_TGFwithvsNoTGF.csv", row.names = TRUE)
 
 
 
-library(dplyr)
-library(ggplot2)
-library(stringr)
-library(forcats)
 
 # Convert "3/92" -> numeric 3/92
 ratio_to_numeric <- function(x) {
@@ -1026,6 +1018,7 @@ prep_enrich_df <- function(enrich_obj, condition_name) {
 }
 
 
+
 df_list <- list(
   D6  = prep_enrich_df(ego_D6,  "D6_TGF_vs_NoTGF"),
   D11 = prep_enrich_df(ego_D11, "D11_TGF_vs_NoTGF"),
@@ -1038,6 +1031,12 @@ df_list <- list(
 df_all <- bind_rows(df_list) %>%
   filter(!is.na(pvalue))
 
+terms_union <- df_all %>%
+  filter(pvalue <= 0.05) %>%
+  distinct(ID) %>%
+  pull(ID)
+
+length(terms_union)
 
 
 # Update plot function to use fixed levels
@@ -1060,12 +1059,19 @@ plot_enrich_dot_p_fixed <- function(df, terms_keep, term_order, title = NULL) {
       name = "p-value"
     ) +
     labs(title = title, x = "GeneRatio", y = NULL, color = "p-value", size = "Count") +
-    theme_classic(base_size = 13)
+    theme_classic(base_size = 13)+
+    theme(
+      axis.title.x = element_text(size = 18, face = "bold"),
+      axis.text.x  = element_text(size = 16),
+      axis.text.y  = element_text(size = 16),
+      plot.title   = element_text(size = 18, face = "bold")
+    )
 }
 
-# Pathways whcih show pvam<0.05 for atleast one of the comparisons
+
+
 term_order <- c(
-  # Core migration / motility programs
+  # Core migration/motility programs
   "cell migration",
   "cell motility",
   "locomotion",
@@ -1076,7 +1082,6 @@ term_order <- c(
   "granulocyte chemotaxis",
   "eosinophil migration",
   "eosinophil chemotaxis",
-
   # Regulation of movement
   "regulation of cell migration",
   "positive regulation of cell migration",
@@ -1084,28 +1089,24 @@ term_order <- c(
   "positive regulation of cell motility",
   "regulation of locomotion",
   "positive regulation of locomotion",
-
   # Chemokine-driven signaling
   "chemokine-mediated signaling pathway",
   "response to chemokine",
   "cellular response to chemokine",
   "cellular response to chemical stimulus",
-
-  # Morphogenesis / structure
+  # Morphogenesis/structure
   "cell morphogenesis",
   "anatomical structure morphogenesis",
   "regulation of anatomical structure morphogenesis",
   "animal organ morphogenesis",
   "morphogenesis of an epithelium",
-
-  # Antimicrobial / killing
+  # Antimicrobial/killing
   "antimicrobial humoral response",
   "antimicrobial humoral immune response mediated by antimicrobial peptide",
   "killing of cells of another organism",
   "disruption of cell in another organism",
   "disruption of anatomical structure in another organism",
-
-  # Signaling / homeostasis
+  # Signaling/homeostasis
   "cell-cell signaling",
   "intracellular calcium ion homeostasis"
 )
@@ -1153,7 +1154,7 @@ p_D21_wd <- plot_enrich_dot_p_fixed(
   title = "D21 — +/-TGF vs --TGF (raw p)"
 )
 
-# Print them one by one
+# Print
 p_D6
 p_D11
 p_D16_cont
