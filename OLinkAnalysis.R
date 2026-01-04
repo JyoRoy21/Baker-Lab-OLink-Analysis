@@ -1036,6 +1036,16 @@ terms_union <- df_all %>%
   distinct(ID) %>%
   pull(ID)
 
+terms_D6 <- ego_D6_res %>%
+  filter(pvalue <= 0.05) %>%
+  distinct(ID) %>%
+  pull(ID)
+
+pathway_D6 <- ego_D6_res %>%
+  filter(pvalue <= 0.05) %>%
+  distinct(Description) %>%
+  pull(Description)
+
 length(terms_union)
 
 
@@ -1056,13 +1066,22 @@ plot_enrich_dot_p_fixed <- function(df, terms_keep, term_order, title = NULL) {
     scale_color_gradient(
       low  = "red",
       high = "white",
+      limits = c(0.001, 0.1),
+      oob = scales::squish,
       name = "p-value"
     ) +
+    scale_size_continuous(
+  limits = c(1, 4),
+  range  = c(1, 8),     # point size on the plot (tune visually
+  breaks = 1:4,
+  name   = "Count"
+  )+
+    coord_cartesian(xlim = c(0, 1)) +
     labs(title = title, x = "GeneRatio", y = NULL, color = "p-value", size = "Count") +
     theme_classic(base_size = 13)+
     theme(
       axis.title.x = element_text(size = 18, face = "bold"),
-      axis.text.x  = element_text(size = 16),
+      axis.text.x  = element_text(size = 16,,angle = 45,hjust = 1),
       axis.text.y  = element_text(size = 16),
       plot.title   = element_text(size = 18, face = "bold")
     )
@@ -1082,7 +1101,6 @@ term_order <- c(
   "granulocyte chemotaxis",
   "eosinophil migration",
   "eosinophil chemotaxis",
-  # Regulation of movement
   "regulation of cell migration",
   "positive regulation of cell migration",
   "regulation of cell motility",
@@ -1116,49 +1134,120 @@ p_D6 <- plot_enrich_dot_p_fixed(
   df_all %>% filter(Condition == "D6_TGF_vs_NoTGF"),
   terms_union,
   term_order,
-  title = "D6 — GO BP (p ≤ 0.05 union; raw p)"
+  title = "D6:+TNF vs -TNF"
 )
 
 p_D11 <- plot_enrich_dot_p_fixed(
   df_all %>% filter(Condition == "D11_TGF_vs_NoTGF"),
   terms_union,
   term_order,
-  title = "D11 — GO BP (p ≤ 0.05 union; raw p)"
+  title = "D11:+TNF vs -TNF"
 )
 
 p_D16_cont <- plot_enrich_dot_p_fixed(
   df_all %>% filter(Condition == "D16_TGFcont_vs_NoTGF"),
   terms_union,
   term_order,
-  title = "D16 — ++TGF vs --TGF (raw p)"
+  title = "D16:++TGF vs --TGF"
 )
 
 p_D16_wd <- plot_enrich_dot_p_fixed(
   df_all %>% filter(Condition == "D16_TGFwithdraw_vs_NoTGF"),
   terms_union,
   term_order,
-  title = "D16 — +/-TGF vs --TGF (raw p)"
+  title = "D16:+/-TGF vs --TGF"
 )
 
 p_D21_cont <- plot_enrich_dot_p_fixed(
   df_all %>% filter(Condition == "D21_TGFcont_vs_NoTGF"),
   terms_union,
   term_order,
-  title = "D21 — ++TGF vs --TGF (raw p)"
+  title = "D21:++TGF vs --TGF"
 )
 
 p_D21_wd <- plot_enrich_dot_p_fixed(
   df_all %>% filter(Condition == "D21_TGFwithdraw_vs_NoTGF"),
   terms_union,
   term_order,
-  title = "D21 — +/-TGF vs --TGF (raw p)"
+  title = "D21:+/-TGF vs --TGF"
 )
 
+p_D6_sigonly <- plot_enrich_dot_p_fixed(
+  df_all %>% filter(Condition == "D6_TGF_vs_NoTGF"),
+  terms_D6,
+  pathway_D6,
+  title = "D6:+TNF vs -TNF"
+)
+
+
 # Print
+p_D6_sigonly
+
 p_D6
 p_D11
 p_D16_cont
 p_D16_wd
 p_D21_cont
 p_D21_wd
+
+# Boxplot for individual proteins----
+
+
+prot <- "MCP-4"
+
+# keep same set of timepoints as your PCA/heatmap
+meta_hgf <- meta_RGD %>%
+  filter(Time %in% c("D1", "D6", "D11", "D16", "D21")) %>%
+  mutate(
+    GroupAll = interaction(Time, TGF_cond, sep = "_"),
+    GroupAll = factor(GroupAll, levels = c(
+      "D1_Baseline",
+      "D6_Early_NoTGF",  "D6_Early_TGF",
+      "D11_Early_NoTGF", "D11_Early_TGF",
+      "D16_NoTGF",       "D16_TGF_D1_21",  "D16_TGF_D1_11",
+      "D21_NoTGF",       "D21_TGF_D1_21",  "D21_TGF_D1_11"
+    )),
+    Sample = factor(Sample, levels = c("L115", "L116", "NHLF7"))
+  ) %>%
+  arrange(GroupAll, Sample)
+
+# pull NPX for HGF from expression matrix
+hgf_df <- meta_hgf %>%
+  mutate(
+    NPX = as.numeric(expr_RGD[prot, SampleID])
+  ) %>%
+  filter(!is.na(NPX))
+
+p_hgf <- ggplot(hgf_df, aes(x = GroupAll, y = NPX, fill = GroupAll)) +
+  geom_boxplot(
+    width = 0.72,
+    outlier.shape = NA,
+    alpha = 0.65,
+    linewidth = 0.5
+  ) +
+  geom_jitter(
+    aes(shape = TGF_cond),
+    width = 0.14,
+    size = 3.0,
+    alpha = 0.95
+  ) +
+  scale_fill_manual(values = cols_group_all, guide = "none") +
+  scale_shape_manual(values = shapes_cond_all) +
+  labs(
+    title = paste0(prot,":NPX across conditions"),
+    x = NULL,
+    y = "NPX",
+    shape = "TGF condition"
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    plot.title      = element_text(face = "bold", size = 16),
+    axis.text.x     = element_text(angle = 45, hjust = 1, vjust = 1, size = 16),
+    axis.text.y     = element_text(size = 16),
+    axis.title.y    = element_text(size = 16),
+    legend.title    = element_text(face = "bold", size = 18),
+    legend.text     = element_text(size = 14)
+  )
+
+p_hgf
 
